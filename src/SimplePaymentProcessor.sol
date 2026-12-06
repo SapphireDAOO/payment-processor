@@ -151,7 +151,7 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
 
     /// @inheritdoc ISimplePaymentProcessor
     function acceptPayment(uint216 _invoiceId, address _feeReceiver, bytes memory _data) public whenNotPaused {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         _validateInvoiceStateForPaymentDecision(i);
         _validateFeeAuthorization(_invoiceId, _feeReceiver, _data);
         i.state = ACCEPTED;
@@ -160,28 +160,27 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
         i.releaseAt = (block.timestamp + ESCROW_HOLD_PERIOD).toUint40();
         heap.reschedule(_invoiceId, i.releaseAt, index);
 
-        invoices[_invoiceId] = i;
-
         emit InvoiceAccepted(_invoiceId, _feeReceiver, i.releaseAt);
     }
 
     /// @inheritdoc ISimplePaymentProcessor
     function rejectPayment(uint216 _invoiceId) public whenNotPaused {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         _validateInvoiceStateForPaymentDecision(i);
 
-        invoices[_invoiceId].state = REJECTED;
-        invoices[_invoiceId].balance = 0;
+        uint256 balance = i.balance;
+        i.state = REJECTED;
+        i.balance = 0;
         heap.removeAt(index[_invoiceId] - 1, index);
 
         if (!IEscrow(i.escrow).withdraw(address(0), i.buyer, i.price)) revert EscrowWithdrawFailed();
 
-        emit InvoiceRejected(_invoiceId, i.balance);
+        emit InvoiceRejected(_invoiceId, balance);
     }
 
     /// @inheritdoc ISimplePaymentProcessor
     function cancelInvoice(uint216 _invoiceId) external {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         if (i.seller != msg.sender) {
             revert NotAuthorized();
         }
@@ -267,7 +266,7 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
         internal
         returns (address escrowAddress)
     {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
 
         if (i.state != CREATED) {
             revert InvalidInvoiceState(i.state);
@@ -295,7 +294,6 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
         i.balance = _value;
         i.paidAt = (block.timestamp).toUint40();
         i.sellerActionDeadline = sellerActionDeadline;
-        invoices[_invoiceId] = i;
 
         heap.insert(_invoiceId, sellerActionDeadline, index);
         if (_storageRef.length != 0) NOTES.createNote(_invoiceId, msg.sender, _storageRef, _share);
@@ -309,7 +307,7 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
      * @dev Ensures caller is the seller and invoice is within the decision window.
      * @param _i The invoice data to validate.
      */
-    function _validateInvoiceStateForPaymentDecision(Invoice memory _i) internal view {
+    function _validateInvoiceStateForPaymentDecision(Invoice storage _i) internal view {
         if (_i.seller != msg.sender) {
             revert NotAuthorized();
         }

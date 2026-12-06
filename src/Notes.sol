@@ -85,7 +85,7 @@ contract Notes is INotes {
 
     /// @inheritdoc INotes
     function setOpened(uint216 _invoiceId, address _account, uint256 _noteId) external onlyAuthorized {
-        Note memory note = notes[_invoiceId][_noteId];
+        Note storage note = notes[_invoiceId][_noteId];
         if (!note.exists) revert NoteNotFound();
 
         if (!note.share) revert Unauthorized();
@@ -121,7 +121,7 @@ contract Notes is INotes {
         view
         returns (address author, bool share, bytes memory content, bool openedStatus, uint8 version)
     {
-        Note memory note = notes[_invoiceId][_noteId];
+        Note storage note = notes[_invoiceId][_noteId];
         if (!note.exists) revert NoteNotFound();
 
         if (msg.sender != note.author && !note.share) revert Unauthorized();

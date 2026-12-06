@@ -95,17 +95,17 @@ contract MultiSig is IMultiSig {
 
     /// @inheritdoc IMultiSig
     function approveTransaction(bytes32 _txHash) external onlySigner {
-        Transaction memory txn = transactions[_txHash];
+        Transaction storage txn = transactions[_txHash];
         if (txn.nonce == 0) revert TransactionDoesNotExist();
         if (txn.status != PROPOSED && txn.status != APPROVED) revert TransactionNotProposedOrApproved();
         if (approvals[_txHash][msg.sender]) revert AlreadyApprovedByThisSigner();
 
         uint256 newApprovalCount = txn.approvalCount + 1;
-        transactions[_txHash].approvalCount = newApprovalCount;
+        txn.approvalCount = newApprovalCount;
         approvals[_txHash][msg.sender] = true;
 
         if (txn.status == PROPOSED && newApprovalCount >= threshold) {
-            transactions[_txHash].status = APPROVED;
+            txn.status = APPROVED;
             emit TransactionApproved(_txHash);
         }
 
@@ -129,11 +129,11 @@ contract MultiSig is IMultiSig {
 
     /// @inheritdoc IMultiSig
     function cancelTransaction(bytes32 _txHash) external onlySelf {
-        Transaction memory txn = transactions[_txHash];
+        Transaction storage txn = transactions[_txHash];
         if (txn.nonce == 0) revert TransactionDoesNotExist();
         if (txn.status != PROPOSED && txn.status != APPROVED) revert TransactionNotProposedOrApproved();
 
-        transactions[_txHash].status = CANCELED;
+        txn.status = CANCELED;
         emit TransactionCanceled(_txHash);
     }
 

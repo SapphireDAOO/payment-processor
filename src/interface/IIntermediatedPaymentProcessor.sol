@@ -185,7 +185,7 @@ interface IIntermediatedPaymentProcessor {
      * @param _param The parameters required to create the invoice.
      * @return invoiceId The unique ID of the newly created invoice.
      */
-    function createSingleInvoice(InvoiceCreationParam memory _param) external returns (uint216 invoiceId);
+    function createSingleInvoice(InvoiceCreationParam calldata _param) external returns (uint216 invoiceId);
 
     /**
      * @notice Creates a meta-invoice composed of multiple sub-invoices.
@@ -194,7 +194,7 @@ interface IIntermediatedPaymentProcessor {
      * @param _param An array of parameters used to create each sub-invoice.
      * @return metaInvoiceId The keccak256 hash representing the meta-invoice ID.
      */
-    function createMetaInvoice(InvoiceCreationParam[] memory _param) external returns (uint216 metaInvoiceId);
+    function createMetaInvoice(InvoiceCreationParam[] calldata _param) external returns (uint216 metaInvoiceId);
 
     /**
      * @notice Pays a single invoice using native ETH or an approved ERC20 token.

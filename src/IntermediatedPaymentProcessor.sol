@@ -121,7 +121,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
     }
 
     /// @inheritdoc IIntermediatedPaymentProcessor
-    function createSingleInvoice(InvoiceCreationParam memory _param)
+    function createSingleInvoice(InvoiceCreationParam calldata _param)
         external
         onlyIntermediatedPlatformsOperator
         whenNotPaused
@@ -131,7 +131,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
     }
 
     /// @inheritdoc IIntermediatedPaymentProcessor
-    function createMetaInvoice(InvoiceCreationParam[] memory _param)
+    function createMetaInvoice(InvoiceCreationParam[] calldata _param)
         external
         onlyIntermediatedPlatformsOperator
         whenNotPaused
@@ -174,7 +174,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
             revert PaymentTokenNotAllowed(_invoiceId, _paymentToken);
         }
 
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         uint256 priceInToken = getTokenValueFromUsd(_paymentToken, i.price);
 
         _validateFeeAuthorization(_invoiceId, _feeReceiver, _data);
@@ -186,7 +186,6 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         }
 
         uint256 amountPaid = _pay(i, _invoiceId, _paymentToken, priceInToken, _feeReceiver);
-        invoices[_invoiceId] = i;
 
         if (_paymentToken == address(0)) _refundExtra(msg.value, amountPaid);
     }
@@ -198,7 +197,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         nonReentrant
         whenNotPaused
     {
-        MetaInvoice memory m = metaInvoices[_invoiceId];
+        MetaInvoice storage m = metaInvoices[_invoiceId];
         if (m.price == 0) revert InvoiceDoesNotExist();
 
         _validateMetaFeeAuthorization(_invoiceId, m.subInvoiceIds.length, _feeReceivers, _data);
@@ -223,7 +222,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
     ) external nonReentrant whenNotPaused {
         if (_paymentToken == address(0)) revert InvalidNativePayment();
 
-        MetaInvoice memory m = metaInvoices[_invoiceId];
+        MetaInvoice storage m = metaInvoices[_invoiceId];
         if (m.price == 0) revert InvoiceDoesNotExist();
 
         _validateMetaFeeAuthorization(_invoiceId, m.subInvoiceIds.length, _feeReceivers, _data);
@@ -348,7 +347,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
 
     /// @inheritdoc IIntermediatedPaymentProcessor
     function cancelInvoice(uint216 _invoiceId) public onlyIntermediatedPlatformsOperator {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         if (i.state != CREATED) revert InvalidInvoiceState();
         invoices[_invoiceId].state = CANCELED;
         if (i.metaInvoiceId != 0) {
@@ -406,7 +405,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
      * @notice Shared base for all invoice payment paths.
      * @dev Native escrows are funded from this contract's balance, so the caller must have checked that
      *      `msg.value` covers `_tokenPrice`. ERC20 payments are pulled from the caller via safeTransferFrom.
-     * @param _i The invoice memory struct to be updated in-place.
+     * @param _i The stored invoice to update after the external token transfer.
      * @param _invoiceId The ID of the invoice being paid.
      * @param _paymentToken The token address (address(0) for native ETH).
      * @param _tokenPrice The oracle-converted price in the payment token's units.
@@ -414,7 +413,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
      * @return amountPaid The amount escrowed, equal to `_tokenPrice`.
      */
     function _pay(
-        Invoice memory _i,
+        Invoice storage _i,
         uint216 _invoiceId,
         address _paymentToken,
         uint256 _tokenPrice,
@@ -424,16 +423,27 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         if (msg.sender == _i.seller) revert BuyerCannotBeSeller();
         if (_i.state != CREATED) revert InvalidInvoiceState();
 
+        address seller = _i.seller;
+        uint40 releaseAt = _i.releaseAt;
+        uint32 holdPeriod = _i.holdPeriod;
         uint256 nativeValue = _paymentToken == address(0) ? _tokenPrice : 0;
         address escrowAddress = _create(
             EscrowCreationParams({
-                seller: _i.seller,
+                seller: seller,
                 buyer: msg.sender,
                 invoiceId: _invoiceId,
                 value: nativeValue,
                 paymentToken: _paymentToken
             })
         );
+
+        if (_paymentToken != address(0)) {
+            _paymentToken.safeTransferFrom(msg.sender, escrowAddress, _tokenPrice);
+        }
+
+        if (releaseAt == 0) {
+            releaseAt = (block.timestamp + holdPeriod).toUint40();
+        }
 
         _i.buyer = msg.sender;
         _i.state = PAID;
@@ -443,17 +453,10 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         _i.amountPaid = _tokenPrice;
         _i.paymentToken = _paymentToken;
         _i.feeReceiver = _feeReceiver;
+        _i.releaseAt = releaseAt;
 
-        if (_paymentToken != address(0)) {
-            _paymentToken.safeTransferFrom(msg.sender, escrowAddress, _tokenPrice);
-        }
-
-        if (_i.releaseAt == 0) {
-            _i.releaseAt = (block.timestamp + _i.holdPeriod).toUint40();
-        }
-
-        emit InvoicePaid(_invoiceId, msg.sender, _paymentToken, escrowAddress, _tokenPrice, _i.releaseAt, _feeReceiver);
-        return _i.amountPaid;
+        emit InvoicePaid(_invoiceId, msg.sender, _paymentToken, escrowAddress, _tokenPrice, releaseAt, _feeReceiver);
+        return _tokenPrice;
     }
 
     /**
@@ -468,15 +471,16 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
      * @return amountPaid Total token amount paid across all processed sub-invoices.
      */
     function _paySubInvoices(
-        uint216[] memory _subInvoiceIds,
+        uint216[] storage _subInvoiceIds,
         address _paymentToken,
         uint256 _tokenUsdPrice,
         uint8 _decimals,
         address[] calldata _feeReceivers
     ) internal returns (uint256 amountPaid) {
-        for (uint256 j = 0; j < _subInvoiceIds.length; j++) {
+        uint256 length = _subInvoiceIds.length;
+        for (uint256 j = 0; j < length; j++) {
             uint216 subInvoiceId = _subInvoiceIds[j];
-            Invoice memory i = invoices[subInvoiceId];
+            Invoice storage i = invoices[subInvoiceId];
             if (i.state == CREATED) {
                 if (!allowedPaymentTokens[subInvoiceId][_paymentToken]) {
                     revert PaymentTokenNotAllowed(subInvoiceId, _paymentToken);
@@ -486,7 +490,6 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
                 if (price == 0) continue;
 
                 amountPaid += _pay(i, subInvoiceId, _paymentToken, price, _feeReceivers[j]);
-                invoices[subInvoiceId] = i;
             }
         }
     }
@@ -498,7 +501,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
      * @param _param The parameters required to create the invoice.
      * @return invoiceId `keccak256(_param.invoiceId)` truncated to 216 bits.
      */
-    function _createInvoice(uint216 _nonce, uint216 _metaInvoiceId, InvoiceCreationParam memory _param)
+    function _createInvoice(uint216 _nonce, uint216 _metaInvoiceId, InvoiceCreationParam calldata _param)
         internal
         returns (uint216 invoiceId)
     {
