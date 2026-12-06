@@ -39,13 +39,7 @@ contract DeploySimple is DeployConfig {
 
         if (address(deployer.simplePaymentProcessor()) == address(0)) {
             deployer.deploy(
-                ISimpleDeployer.Params({
-                    salt: _salt,
-                    ppStorage: _ppStorage,
-                    escrowHoldPeriod: _escrowHoldPeriod(),
-                    forwarder: vm.envOr("CRE_FORWARDER", DEFAULT_CRE_FORWARDER),
-                    workflowOwner: vm.envOr("CRE_WORKFLOW_OWNER", DEFAULT_CRE_WORKFLOW_OWNER)
-                }),
+                ISimpleDeployer.Params({ salt: _salt, ppStorage: _ppStorage, escrowHoldPeriod: _escrowHoldPeriod() }),
                 ISimpleDeployer.InitCodes({
                     notes: type(Notes).creationCode,
                     simplePaymentProcessor: type(SimplePaymentProcessor).creationCode,

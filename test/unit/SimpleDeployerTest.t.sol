@@ -18,8 +18,6 @@ contract SimpleDeployerTest is Test {
 
     bytes32 constant SALT = keccak256("payment-processor.simple-deployer.test");
     uint32 constant HOLD_PERIOD = 1 days;
-    address constant FORWARDER = address(0xf0);
-    address constant WORKFLOW_OWNER = address(0xf1);
 
     function setUp() public {
         ppStorage = new PaymentProcessorStorage(
@@ -82,13 +80,7 @@ contract SimpleDeployerTest is Test {
     }
 
     function _params() internal view returns (ISimpleDeployer.Params memory) {
-        return ISimpleDeployer.Params({
-            salt: SALT,
-            ppStorage: address(ppStorage),
-            escrowHoldPeriod: HOLD_PERIOD,
-            forwarder: FORWARDER,
-            workflowOwner: WORKFLOW_OWNER
-        });
+        return ISimpleDeployer.Params({ salt: SALT, ppStorage: address(ppStorage), escrowHoldPeriod: HOLD_PERIOD });
     }
 
     function _initCodes() internal pure returns (ISimpleDeployer.InitCodes memory) {

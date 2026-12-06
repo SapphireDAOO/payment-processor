@@ -41,9 +41,7 @@ contract SimpleDeployer is ISimpleDeployer {
         if (address(simplePaymentProcessor) != address(0)) revert AlreadyDeployed();
 
         bytes memory notesInitCode = abi.encodePacked(_initCodes.notes, abi.encode(_params.ppStorage));
-        bytes memory automationInitCode = abi.encodePacked(
-            _initCodes.paymentAutomation, abi.encode(_params.ppStorage, _params.forwarder, _params.workflowOwner)
-        );
+        bytes memory automationInitCode = abi.encodePacked(_initCodes.paymentAutomation, abi.encode(_params.ppStorage));
         address notesAddress = Create2.computeAddress(_params.salt, keccak256(notesInitCode));
         address automationAddress = Create2.computeAddress(_params.salt, keccak256(automationInitCode));
 

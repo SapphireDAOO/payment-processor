@@ -25,15 +25,11 @@ interface ISimpleDeployer is IAuthorizedAddressProvider, IPendingProcessorProvid
      * @param salt CREATE2 salt.
      * @param ppStorage The deployed PaymentProcessorStorage.
      * @param escrowHoldPeriod Seconds an escrow holds a payment before release.
-     * @param forwarder CRE forwarder allowed to deliver reports to PaymentAutomation.
-     * @param workflowOwner CRE workflow owner carried in report metadata.
      */
     struct Params {
         bytes32 salt;
         address ppStorage;
         uint32 escrowHoldPeriod;
-        address forwarder;
-        address workflowOwner;
     }
 
     /// @notice Creation code (without constructor args), passed in to keep the deployer under EIP-170.

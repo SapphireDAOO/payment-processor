@@ -10,7 +10,7 @@ Foundry-based smart contracts for Sapphire DAO that support escrowed invoice flo
 - Solidity: `0.8.38`
 - Escrow model: one escrow per invoice, deployed via CREATE3
 - Scheduler: min-heap (`TaskQueueLib`) with gas-aware processing
-- Automation: `PaymentAutomation` adapter fronting the scheduler, driven by Chainlink CRE (`onReport`, see `cre/`) or Gelato (`checker`)
+- Automation: `PaymentAutomation` adapter fronting the scheduler, with a permissionless `processDueTasks()` any keeper can call
 - Oracle: standalone `OracleManager` with sequencer uptime and heartbeat validation
 - Circuit breaker: system-wide pause in `PaymentProcessorStorage`, plus a 24h emergency pause a designated EOA can trigger
 
@@ -26,8 +26,7 @@ Foundry-based smart contracts for Sapphire DAO that support escrowed invoice flo
   - `processDueTasks` is permissionless; it is a no-op when nothing is due.
 - `src/PaymentAutomation.sol`
   - Keeper adapter for the Simple processor's due-task queue. Owns no queue, no invoice state and no funds.
-  - Chainlink CRE: `onReport` (gated on the forwarder address and the workflow owner in the report metadata) plus ERC-165 `IReceiver` support.
-  - Gelato: `checker()` resolver returning calldata for the permissionless `processDueTasks()` exec entrypoint.
+  - `processDueTasks()` is callable by anyone and drains the processor's due tasks.
   - `hasDueTasks()` passthrough so keepers only need this contract's address.
 - `src/IntermediatedPaymentProcessor.sol`
   - ERC20 and native ETH payments.
@@ -73,10 +72,8 @@ Foundry-based smart contracts for Sapphire DAO that support escrowed invoice flo
    - A hold period delays release after acceptance; expiry is tracked in the heap. On the Simple processor that period is fixed by the seller at invoice creation and immutable thereafter — not even the owner can change it — so the buyer knows the exact hold terms before paying. The Intermediated processor still falls back to the storage-level `defaultHoldPeriod`.
 
 4. **Automation (`PaymentAutomation`)**
-   - Keeper entrypoints live on `PaymentAutomation`; the processor holds the queue.
-   - Chainlink CRE: a workflow (`cre/`) runs on a cron trigger and reads `hasDueTasks()`; when a task is due it submits a report onchain. The CRE forwarder delivers the verified report via `onReport`, which only accepts the configured forwarder (`setForwarderAddress`) and workflow owner (`setWorkflowOwner`).
-   - Gelato: `checker()` is the Web3 Function resolver; when it reports work it returns calldata for the permissionless `processDueTasks()` exec entrypoint.
-   - Both paths converge on `SimplePaymentProcessor.processDueTasks`, which drains due tasks within a gas threshold. Only one network is meant to be active at a time; the second is redundancy, to be switched on if the primary stalls. Running both at once is still safe — whichever fires first drains the queue and the other finds nothing due.
+   - The keeper entrypoint lives on `PaymentAutomation`; the processor holds the queue.
+   - A keeper polls `hasDueTasks()` and, when work is due, calls `processDueTasks()`. It calls `SimplePaymentProcessor.processDueTasks`, which drains due tasks within a gas threshold; anyone can also call the processor directly.
    - `SimplePaymentProcessor.processDueTasks` is permissionless, so anyone can drain the queue directly if the keepers stall.
    - Failed withdrawals are retried up to `MAX_WITHDRAWAL_RETRIES`. On the Simple processor, exhausting them burns the escrowed funds to `address(0)` and transitions the invoice to `BURNED` — a terminal, unrecoverable state that guarantees the task queue can never wedge. The Intermediated processor still transitions to `LOCKED` for admin recovery.
 
@@ -85,7 +82,7 @@ Foundry-based smart contracts for Sapphire DAO that support escrowed invoice flo
    - `pause` / `unpause` are owner-only and never expire.
    - `emergencyPause` is callable by the single EOA set via `setEmergencyPauser`. It halts the system for `EMERGENCY_PAUSE_DURATION` (24h) and then lapses on its own unless the owner calls `approveEmergencyPause` within the window, which converts it into an indefinite pause.
    - Once a pause lapses the pauser can trigger a fresh one, so the role is trusted not to halt the system on a loop. Revoke it with `setEmergencyPauser(address(0))` if the key is compromised.
-   - `PaymentAutomation.checker()` and `hasDueTasks()` report no work while paused, so keepers do not spend gas on calls that would revert.
+   - `PaymentAutomation.hasDueTasks()` reports no work while paused, so keepers do not spend gas on calls that would revert.
 
 6. **Recovery**
    - Intermediated: `releaseLocked` allows the owner to recover funds from a `LOCKED` invoice to any recipient.
@@ -143,7 +140,7 @@ CREATED → PAID → RELEASED           (automated or manual)
 1. Seller   → createInvoice(price, holdPeriod, storageRef, share)
 2. Buyer    → pay{value: price}(invoiceId, storageRef, share)
 3. Seller   → acceptPayment(invoiceId)           // or rejectPayment
-4. Auto     → CRE or Gelato → PaymentAutomation  // releases after hold period
+4. Auto     → keeper → PaymentAutomation  // releases after hold period
    — or —
    Seller   → release(invoiceId)                 // manual release after hold period
    Buyer    → refundBuyer(invoiceId)             // if decision window expired
@@ -159,7 +156,7 @@ CREATED → PAID → RELEASED           (automated or manual)
                → payMetaInvoiceWithValue(metaId)  // ETH
 3. Marketplace → createDispute(invoiceId)          // if disputed
                → handleDispute(invoiceId, resolution, sellerShare)
-4. Auto        → CRE workflow → onReport(...)      // releases after hold period
+4. Auto        → keeper → processDueTasks()        // releases after hold period
    — or —
    Marketplace → release(invoiceId)                // manual release
 ```
@@ -217,8 +214,6 @@ slither . --exclude-dependencies --json slither-report.json
 ## Operational Notes
 
 - Register a `PriceFeedConfig` in `OracleManager` for every ERC20 token and for `address(0)` (native ETH) before enabling Intermediated processor payments.
-- Set the CRE forwarder (`setForwarderAddress`) and authorized workflow owner (`setWorkflowOwner`) on `PaymentAutomation` before deploying the workflow in `cre/`; `onReport` rejects every other caller.
-- For Gelato, point a Web3 Function at `PaymentAutomation.checker()`. Its exec entrypoint `processDueTasks()` is permissionless by design: it is a no-op when nothing is due, and every state and authorization rule is enforced by the processor.
 - Set `gasThreshold` conservatively; too low a value causes `processDueTasks` to process more invoices per call than intended.
 - Monitor `TransferFailed` events from automated release paths — a blocked fee receiver will silently skip fee collection until the address is updated.
 - Use `releaseLocked` to recover funds from any Intermediated invoice stuck in the `LOCKED` state. Simple-processor invoices have no equivalent — watch `PaymentBurned` events, as those funds are gone.

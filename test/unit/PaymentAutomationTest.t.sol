@@ -4,18 +4,14 @@ pragma solidity 0.8.38;
 import { IPaymentAutomation } from "../../src/interface/IPaymentAutomation.sol";
 import { ISimplePaymentProcessor } from "../../src/SimplePaymentProcessor.sol";
 import { PaymentAutomation } from "../../src/PaymentAutomation.sol";
-import { IERC165, IReceiver } from "../../src/interface/IReceiver.sol";
 import { SimplePaymentProcessorSetUp } from "../utils/SimplePaymentProcessorSetUp.sol";
 
-import { CRE_SOURCE, GELATO_SOURCE } from "src/constants/Automation.sol";
 import { PAID, REFUNDED, RELEASED, SELLER_DEFAULT_DECISION_WINDOW } from "src/constants/Simple.sol";
 
 contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
     function test_constructorState() public view {
         assertEq(address(automation.PROCESSOR()), address(simplePP));
         assertEq(address(automation.PP_STORAGE()), address(ppStorage));
-        assertEq(automation.FORWARDER(), FORWARDER_TWO);
-        assertEq(automation.WORKFLOW_OWNER(), WORKFLOW_OWNER);
     }
 
     function test_constructorRejectsZeroStorage() public {
@@ -23,108 +19,26 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
         pendingProcessorAddress = address(simplePP);
 
         vm.expectRevert(IPaymentAutomation.InvalidAddress.selector);
-        new PaymentAutomation(address(0), FORWARDER_TWO, WORKFLOW_OWNER);
+        new PaymentAutomation(address(0));
     }
 
     function test_constructorRejectsAnAbsentProcessor() public {
         pendingProcessorAddress = address(0);
 
         vm.expectRevert(IPaymentAutomation.InvalidAddress.selector);
-        new PaymentAutomation(address(ppStorage), FORWARDER_TWO, WORKFLOW_OWNER);
+        new PaymentAutomation(address(ppStorage));
     }
 
     // ================================================================
-    //                        CONFIGURATION
+    //                         PROCESSING
     // ================================================================
-
-    function test_forwarderAndWorkflowOwnerAreFixedAtConstruction() public view {
-        // Both are immutable now; changing either means redeploying the adapter.
-        assertEq(automation.FORWARDER(), FORWARDER_TWO);
-        assertEq(automation.WORKFLOW_OWNER(), WORKFLOW_OWNER);
-    }
-
-    function test_supportsInterface() public view {
-        assertTrue(automation.supportsInterface(type(IReceiver).interfaceId));
-        assertTrue(automation.supportsInterface(type(IERC165).interfaceId));
-        assertFalse(automation.supportsInterface(0xffffffff));
-    }
-
-    // ================================================================
-    //                        CHAINLINK CRE
-    // ================================================================
-
-    function test_onReportForwarderCanCall() public {
-        uint216 invoiceId = _payInvoiceAndWarpPastDecisionWindow();
-
-        vm.prank(FORWARDER_TWO);
-        vm.expectEmit(true, true, false, false);
-        emit IPaymentAutomation.DueTasksProcessed(FORWARDER_TWO, CRE_SOURCE);
-        automation.onReport(_workflowMetadata(WORKFLOW_OWNER), "");
-
-        assertEq(simplePP.getInvoiceData(invoiceId).state, REFUNDED);
-    }
-
-    function test_onReportRevertsForNonForwarder() public {
-        vm.prank(admin);
-        vm.expectRevert(IPaymentAutomation.NotAuthorized.selector);
-        automation.onReport(_workflowMetadata(WORKFLOW_OWNER), "");
-    }
-
-    function test_onReportRevertsForUnauthorizedWorkflowOwner() public {
-        address rogueOwner = address(0xbad);
-
-        vm.prank(FORWARDER_TWO);
-        vm.expectRevert(abi.encodeWithSelector(IPaymentAutomation.UnauthorizedWorkflowOwner.selector, rogueOwner));
-        automation.onReport(_workflowMetadata(rogueOwner), "");
-    }
-
-    function test_onReportRevertsForMalformedMetadata() public {
-        vm.prank(FORWARDER_TWO);
-        vm.expectRevert(abi.encodeWithSelector(IPaymentAutomation.UnauthorizedWorkflowOwner.selector, address(0)));
-        automation.onReport("", "");
-    }
-
-    // ================================================================
-    //                            GELATO
-    // ================================================================
-
-    function test_checkerReportsNoWorkWhenQueueIsEmpty() public view {
-        (bool canExec, bytes memory execPayload) = automation.checker();
-
-        assertFalse(canExec);
-        assertEq(execPayload, abi.encodeCall(IPaymentAutomation.processDueTasks, ()));
-    }
-
-    function test_checkerReportsNoWorkWhileTaskIsNotYetDue() public {
-        _payInvoice();
-
-        (bool canExec,) = automation.checker();
-        assertFalse(canExec);
-    }
-
-    function test_checkerExecPayloadDrainsTheQueue() public {
-        uint216 invoiceId = _payInvoiceAndWarpPastDecisionWindow();
-
-        (bool canExec, bytes memory execPayload) = automation.checker();
-        assertTrue(canExec);
-
-        // Gelato submits the returned payload verbatim to this contract.
-        vm.prank(buyerTwo);
-        (bool success,) = address(automation).call(execPayload);
-
-        assertTrue(success);
-        assertEq(simplePP.getInvoiceData(invoiceId).state, REFUNDED);
-
-        (canExec,) = automation.checker();
-        assertFalse(canExec);
-    }
 
     function test_processDueTasksIsPermissionless() public {
         uint216 invoiceId = _payInvoiceAndWarpPastDecisionWindow();
 
         vm.prank(buyerTwo);
-        vm.expectEmit(true, true, false, false);
-        emit IPaymentAutomation.DueTasksProcessed(buyerTwo, GELATO_SOURCE);
+        vm.expectEmit(true, false, false, false);
+        emit IPaymentAutomation.DueTasksProcessed(buyerTwo);
         automation.processDueTasks();
 
         assertEq(simplePP.getInvoiceData(invoiceId).state, REFUNDED);
@@ -152,7 +66,7 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
         assertEq(automation.hasDueTasks(), simplePP.hasDueTasks());
     }
 
-    function test_anyoneCanProcessDueTasks() public {
+    function test_anyoneCanProcessDueTasksOnTheProcessor() public {
         _payInvoiceAndWarpPastDecisionWindow();
 
         vm.prank(buyerOne);
@@ -174,9 +88,7 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
         simplePP.acceptPayment(invoiceId, feeReceiver, _feeSig(address(simplePP), invoiceId, feeReceiver));
 
         vm.warp(block.timestamp + TEST_ESCROW_HOLD_PERIOD + 1);
-
-        (bool canExec,) = automation.checker();
-        assertTrue(canExec);
+        assertTrue(automation.hasDueTasks());
 
         uint256 sellerBalanceBefore = sellerOne.balance;
         uint256 fee = simplePP.calculateFee(invoicePrice);
@@ -191,18 +103,13 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
     //                              PAUSE
     // ================================================================
 
-    function test_checkerReportsNoWorkWhilePaused() public {
+    function test_hasDueTasksReportsNoWorkWhilePaused() public {
         _payInvoiceAndWarpPastDecisionWindow();
-
-        (bool canExec,) = automation.checker();
-        assertTrue(canExec);
+        assertTrue(automation.hasDueTasks());
 
         vm.prank(admin);
         ppStorage.pause();
 
-        // Keepers must see no work rather than burn gas on a call that reverts.
-        (canExec,) = automation.checker();
-        assertFalse(canExec);
         assertFalse(automation.hasDueTasks());
         assertTrue(simplePP.hasDueTasks());
     }
@@ -215,13 +122,9 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
 
         vm.expectRevert(ISimplePaymentProcessor.ContractPaused.selector);
         automation.processDueTasks();
-
-        vm.prank(FORWARDER_TWO);
-        vm.expectRevert(ISimplePaymentProcessor.ContractPaused.selector);
-        automation.onReport(_workflowMetadata(WORKFLOW_OWNER), "");
     }
 
-    function test_unpauseResumesKeeperProcessing() public {
+    function test_unpauseResumesProcessing() public {
         uint216 invoiceId = _payInvoiceAndWarpPastDecisionWindow();
 
         vm.startPrank(admin);
@@ -229,8 +132,7 @@ contract PaymentAutomationTest is SimplePaymentProcessorSetUp {
         ppStorage.unpause();
         vm.stopPrank();
 
-        (bool canExec,) = automation.checker();
-        assertTrue(canExec);
+        assertTrue(automation.hasDueTasks());
 
         automation.processDueTasks();
         assertEq(simplePP.getInvoiceData(invoiceId).state, REFUNDED);

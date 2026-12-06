@@ -78,10 +78,6 @@ abstract contract DeployConfig is Script {
     /// @dev Key whose signature authorizes the per-invoice fee receiver. Override with FEE_SIGNER.
     address constant DEFAULT_FEE_SIGNER = 0x06124927895eF15c6f436988E47C73a80c220c3b;
 
-    /// @dev address(0) leaves PaymentAutomation's `onReport` unreachable; set CRE_FORWARDER and CRE_WORKFLOW_OWNER.
-    address constant DEFAULT_CRE_FORWARDER = address(0);
-    address constant DEFAULT_CRE_WORKFLOW_OWNER = address(0);
-
     address constant SIGNER_ONE = 0x60D7dD3b4248D53Abba8DA999B22023656A2E4B3;
     address constant SIGNER_TWO = 0x0f447989b14A3f0bbf08808020Ec1a6DE0b8cbC4;
     address[] signers = [SIGNER_ONE, SIGNER_TWO];
