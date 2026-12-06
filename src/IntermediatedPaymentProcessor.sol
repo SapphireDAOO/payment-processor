@@ -236,11 +236,10 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
 
     /// @inheritdoc IIntermediatedPaymentProcessor
     function createDispute(uint216 _invoiceId) external onlyIntermediatedPlatformsOperator whenNotPaused {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         if (i.state != PAID) revert InvalidInvoiceState();
 
         i.state = DISPUTED;
-        invoices[_invoiceId] = i;
         emit DisputeCreated(_invoiceId);
     }
 
@@ -250,7 +249,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         onlyIntermediatedPlatformsOperator
         whenNotPaused
     {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
 
         if (i.state != DISPUTED) revert InvalidInvoiceState();
         if (_sellerShare > BASIS_POINTS) revert InvalidSellersPayoutShare();
@@ -259,15 +258,16 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         }
 
         i.state = _resolution;
-        invoices[_invoiceId] = i;
 
         if (_resolution == DISPUTE_DISMISSED) {
             emit DisputeDismissed(_invoiceId);
         }
 
         if (_resolution == DISPUTE_SETTLED) {
-            invoices[_invoiceId].balance = 0;
-            (uint256 sellerReceivingValue, uint256 buyerReceivingValue, uint256 fee) = _distributeFunds(i, _sellerShare);
+            Invoice memory payout = i;
+            i.balance = 0;
+            (uint256 sellerReceivingValue, uint256 buyerReceivingValue, uint256 fee) =
+                _distributeFunds(payout, _sellerShare);
             emit DisputeSettled(_invoiceId, sellerReceivingValue, buyerReceivingValue, fee);
         }
     }
@@ -327,7 +327,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         onlyIntermediatedPlatformsOperator
         whenNotPaused
     {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         if (i.state != PAID) revert InvalidInvoiceState();
         if (_refundShare == 0 || _refundShare > BASIS_POINTS) revert InvalidSellersPayoutShare();
 
@@ -340,7 +340,6 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         }
 
         i.balance -= amount;
-        invoices[_invoiceId] = i;
 
         if (!IEscrow(i.escrow).withdraw(i.paymentToken, i.buyer, amount)) revert EscrowWithdrawFailed();
 
@@ -360,11 +359,10 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
 
     /// @inheritdoc IIntermediatedPaymentProcessor
     function resolveDispute(uint216 _invoiceId) external onlyIntermediatedPlatformsOperator {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
         if (i.state != DISPUTED) revert InvalidInvoiceState();
         i.state = DISPUTE_RESOLVED;
 
-        invoices[_invoiceId] = i;
         emit DisputeResolved(_invoiceId);
     }
 
@@ -377,12 +375,11 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
 
     /// @inheritdoc IIntermediatedPaymentProcessor
     function setInvoiceReleaseTime(uint216 _invoiceId, uint256 _holdPeriod) external onlyOwner {
-        Invoice memory i = invoices[_invoiceId];
+        Invoice storage i = invoices[_invoiceId];
 
         if (!_isReleasable(i.state)) revert InvalidInvoiceState();
 
         i.releaseAt = (block.timestamp + _holdPeriod).toUint40();
-        invoices[_invoiceId] = i;
 
         emit UpdateReleaseTime(_invoiceId, _holdPeriod);
     }
