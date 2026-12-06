@@ -41,7 +41,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
     using { SafeTransferLib.safeTransferETH, SafeTransferLib.safeTransferFrom } for address;
     using { SafeCastLib.toUint16, SafeCastLib.toUint40, SafeCastLib.toUint216 } for uint256;
     using { SafeCastLib.toUint256 } for int256;
-    using { FixedPointMathLib.mulDiv, FixedPointMathLib.mulDivUp } for uint256;
+    using { FixedPointMathLib.mulDivUp } for uint256;
 
     /// @notice Reference to the external Payment Processor storage contract.
     IPaymentProcessorStorage public immutable PP_STORAGE;
@@ -203,7 +203,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
         _validateMetaFeeAuthorization(_invoiceId, m.subInvoiceIds.length, _feeReceivers, _data);
 
         uint256 usdPerToken = _usdPerToken(address(0));
-        uint256 priceInToken = m.price.mulDivUp(10 ** DEFAULT_DECIMAL, usdPerToken);
+        uint256 priceInToken = _metaTokenValue(m.subInvoiceIds, usdPerToken, DEFAULT_DECIMAL);
 
         if (priceInToken != msg.value) revert InvalidMetaInvoicePaymentAmount(msg.value, priceInToken);
 
@@ -386,9 +386,46 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
     /// @inheritdoc IIntermediatedPaymentProcessor
     function getTokenValueFromUsd(address _paymentToken, uint256 _usdAmount) public view returns (uint256 tokenValue) {
         uint256 usdPerToken = _usdPerToken(_paymentToken);
-        uint8 tokenDecimals = _paymentToken == address(0) ? DEFAULT_DECIMAL : _getDecimals(_paymentToken);
+        tokenValue = _toTokenValue(_usdAmount, _tokenDecimals(_paymentToken), usdPerToken);
+    }
 
-        tokenValue = _usdAmount.mulDivUp(10 ** tokenDecimals, usdPerToken);
+    /// @inheritdoc IIntermediatedPaymentProcessor
+    function getMetaInvoiceTokenValue(uint216 _metaInvoiceId, address _paymentToken)
+        external
+        view
+        returns (uint256 tokenValue)
+    {
+        MetaInvoice storage m = metaInvoices[_metaInvoiceId];
+        if (m.price == 0) revert InvoiceDoesNotExist();
+
+        tokenValue = _metaTokenValue(m.subInvoiceIds, _usdPerToken(_paymentToken), _tokenDecimals(_paymentToken));
+    }
+
+    /// @notice Converts a USD amount (8 decimals) to token units, rounding up in the seller's favour.
+    function _toTokenValue(uint256 _usdAmount, uint8 _decimals, uint256 _tokenUsdPrice)
+        internal
+        pure
+        returns (uint256 tokenValue)
+    {
+        tokenValue = _usdAmount.mulDivUp(10 ** _decimals, _tokenUsdPrice);
+    }
+
+    /// @notice Sum of each non-canceled sub-invoice's token value, matching what {_paySubInvoices} charges.
+    function _metaTokenValue(uint216[] storage _subInvoiceIds, uint256 _tokenUsdPrice, uint8 _decimals)
+        internal
+        view
+        returns (uint256 tokenValue)
+    {
+        uint256 length = _subInvoiceIds.length;
+        for (uint256 j = 0; j < length; j++) {
+            Invoice storage i = invoices[_subInvoiceIds[j]];
+            if (i.state != CANCELED) tokenValue += _toTokenValue(i.price, _decimals, _tokenUsdPrice);
+        }
+    }
+
+    /// @notice Decimals of `_paymentToken`; native ETH uses {DEFAULT_DECIMAL}.
+    function _tokenDecimals(address _paymentToken) internal view returns (uint8 decimals) {
+        decimals = _paymentToken == address(0) ? DEFAULT_DECIMAL : _getDecimals(_paymentToken);
     }
 
     /**
@@ -486,9 +523,7 @@ contract IntermediatedPaymentProcessor is IIntermediatedPaymentProcessor, Escrow
                     revert PaymentTokenNotAllowed(subInvoiceId, _paymentToken);
                 }
 
-                uint256 price = i.price.mulDiv(10 ** _decimals, _tokenUsdPrice);
-                if (price == 0) continue;
-
+                uint256 price = _toTokenValue(i.price, _decimals, _tokenUsdPrice);
                 amountPaid += _pay(i, subInvoiceId, _paymentToken, price, _feeReceivers[j]);
             }
         }

@@ -238,7 +238,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
         // create meta invoice
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(param);
 
-        uint256 tokenAmount = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 tokenAmount = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
 
         {
             address[] memory metaReceivers1 = _metaReceivers(0);
@@ -276,7 +276,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         assertEq(invOne.state, PAID);
         assertEq(invOne.escrow, escrowOne);
-        assertApproxEqAbs(invOne.escrow.balance, intermediatedPP.getTokenValueFromUsd(address(0), prices[0]), 1);
+        assertEq(invOne.escrow.balance, intermediatedPP.getTokenValueFromUsd(address(0), prices[0]));
         assertEq(invOne.paymentToken, address(0));
 
         IIntermediatedPaymentProcessor.Invoice memory invTwo = intermediatedPP.getInvoice(invoiceIds[1]);
@@ -284,7 +284,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         assertEq(invTwo.state, PAID);
         assertEq(invTwo.escrow, escrowTwo);
-        assertApproxEqAbs(invTwo.escrow.balance, intermediatedPP.getTokenValueFromUsd(address(0), prices[1]), 1);
+        assertEq(invTwo.escrow.balance, intermediatedPP.getTokenValueFromUsd(address(0), prices[1]));
         assertEq(invTwo.paymentToken, address(0));
     }
 
@@ -377,10 +377,9 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         assertEq(invOne.state, PAID);
         assertEq(invOne.escrow, escrowOne);
-        assertApproxEqAbs(
+        assertEq(
             IERC20(mockWBtc).balanceOf(invOne.escrow),
-            intermediatedPP.getTokenValueFromUsd(address(mockWBtc), prices[0]),
-            1
+            intermediatedPP.getTokenValueFromUsd(address(mockWBtc), prices[0])
         );
         assertEq(invOne.paymentToken, address(mockWBtc));
 
@@ -389,10 +388,9 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         assertEq(invTwo.state, PAID);
         assertEq(invTwo.escrow, escrowTwo);
-        assertApproxEqAbs(
+        assertEq(
             IERC20(mockWBtc).balanceOf(invTwo.escrow),
-            intermediatedPP.getTokenValueFromUsd(address(mockWBtc), prices[1]),
-            1
+            intermediatedPP.getTokenValueFromUsd(address(mockWBtc), prices[1])
         );
         assertEq(invTwo.paymentToken, address(mockWBtc));
     }
@@ -630,7 +628,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(param);
 
-        uint256 tokenAmount = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 tokenAmount = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
 
         uint256 balanceBefore = buyerTwo.balance;
 
@@ -648,7 +646,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
         assertEq(intermediatedPP.getInvoice(invoiceIds[0]).state, RELEASED);
         assertEq(intermediatedPP.getInvoice(invoiceIds[1]).state, RELEASED);
 
-        assertApproxEqAbs(balanceBefore - tokenAmount, buyerTwo.balance, 1);
+        assertEq(balanceBefore - tokenAmount, buyerTwo.balance);
 
         assertEq(intermediatedPP.getInvoice(invoiceIds[0]).escrow.balance, 0);
         assertEq(intermediatedPP.getInvoice(invoiceIds[1]).escrow.balance, 0);
@@ -682,7 +680,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         intermediatedPP.cancelInvoice(invoiceIds[0]);
 
-        uint256 tokenAmount = intermediatedPP.getTokenValueFromUsd(address(0), prices[1] + prices[2]);
+        uint256 tokenAmount = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
         uint256 balanceBefore = buyerOne.balance;
 
         {
@@ -692,7 +690,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
             intermediatedPP.payMetaInvoiceWithValue{ value: tokenAmount }(metaInvoiceId, metaReceivers10, metaFeeSig10);
         }
 
-        assertApproxEqAbs(balanceBefore - tokenAmount, buyerOne.balance, 1);
+        assertEq(balanceBefore - tokenAmount, buyerOne.balance);
     }
 
     function test_fullRefund() public {
@@ -1003,7 +1001,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(params);
 
-        uint256 totalTokenValue = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 totalTokenValue = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
         uint256 paidAt = block.timestamp;
 
         {
@@ -1236,11 +1234,11 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
 
         uint216 invoiceId = intermediatedPP.createMetaInvoice(param);
 
-        uint256 tokenValue = intermediatedPP.getTokenValueFromUsd(address(mockUsdc), _priceO + _priceT);
+        uint256 tokenValue = intermediatedPP.getMetaInvoiceTokenValue(invoiceId, address(mockUsdc));
 
         _executePayment(buyerOne, invoiceId, tokenValue);
 
-        assertApproxEqAbs(mockUsdc.allowance(buyerOne, address(intermediatedPP)), 0, 2);
+        assertEq(mockUsdc.allowance(buyerOne, address(intermediatedPP)), 0);
     }
 
     function test_releasePayment(uint256 _price, uint256 _sellerShare) public {
@@ -1338,7 +1336,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
             getInvoiceCreationParams(intermediatedPP.getNextInvoiceNonce(), sellers, prices, _testPaymentTokens());
 
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(param);
-        uint256 totalEth = intermediatedPP.getTokenValueFromUsd(address(0), _priceO + _priceT);
+        uint256 totalEth = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
 
         {
             address[] memory metaReceivers12 = _metaReceivers(metaInvoiceId);
@@ -1722,7 +1720,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
         receivers[0] = address(0xfee1);
         receivers[1] = address(0xfee2);
 
-        uint256 totalValue = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 totalValue = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
         bytes memory sig = _feeSigMeta(address(intermediatedPP), metaInvoiceId, receivers);
 
         vm.prank(buyerOne);
@@ -1756,7 +1754,7 @@ contract IntermediatedPaymentProcessorTest is IntermediatedPaymentProcessorSetUp
             getInvoiceCreationParams(intermediatedPP.getNextInvoiceNonce(), sellers, prices, _testPaymentTokens());
 
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(params);
-        uint256 totalValue = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 totalValue = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
 
         address[] memory receivers = new address[](2);
         receivers[0] = address(0xfee1);

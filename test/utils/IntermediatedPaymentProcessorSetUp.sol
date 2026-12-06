@@ -29,7 +29,6 @@ abstract contract IntermediatedPaymentProcessorSetUp is BaseSetUp {
     int256 constant MOCK_WBTC_PRICE = 90_000e8;
     int256 constant MOCK_NATIVE_TOKEN_PRICE = 1960e8;
 
-
     address constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
     address constant WBTC = 0x0555E30da8f98308EdB960aa94C0Db47230d2B9c;
 

@@ -144,8 +144,6 @@ contract IntermediatedPaymentProcessorHandler is Test {
         uint216 invoiceId = metaInvoiceIds[_index];
         IIntermediatedPaymentProcessor.MetaInvoice memory metaInv = intermediatedPP.getMetaInvoice(invoiceId);
 
-        uint256 tokenValue = intermediatedPP.getTokenValueFromUsd(address(0), metaInv.price);
-
         uint216[] memory ids = subInvoice[invoiceId];
 
         bool hasPayable;
@@ -156,6 +154,8 @@ contract IntermediatedPaymentProcessorHandler is Test {
             if (inv.balance != 0) paid = true;
         }
         if (!hasPayable || paid || metaInv.price == 0) return;
+
+        uint256 tokenValue = intermediatedPP.getMetaInvoiceTokenValue(invoiceId, address(0));
 
         address[] memory receivers = new address[](ids.length);
         for (uint256 i; i < ids.length; i++) {

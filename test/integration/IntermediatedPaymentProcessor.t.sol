@@ -65,7 +65,7 @@ contract IntermediatedPaymentProcessorInteractions is IntermediatedPaymentProces
         uint216 metaInvoiceId = intermediatedPP.createMetaInvoice(param);
 
         // make payment
-        uint256 tokenAmount = intermediatedPP.getTokenValueFromUsd(address(0), prices[0] + prices[1]);
+        uint256 tokenAmount = intermediatedPP.getMetaInvoiceTokenValue(metaInvoiceId, address(0));
 
         address[] memory metaReceivers1 = _metaReceivers(metaInvoiceId);
         bytes memory metaFeeSig1 = _metaFeeSig(metaInvoiceId);

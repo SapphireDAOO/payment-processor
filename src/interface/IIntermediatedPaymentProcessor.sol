@@ -213,9 +213,9 @@ interface IIntermediatedPaymentProcessor {
 
     /**
      * @notice Pays all sub-invoices in a meta-invoice using native ETH.
-     * @dev Caller must send exactly the oracle-converted meta-invoice price. Canceled sub-invoices reduce
-     *      that price; already-paid ones do not. Sub-invoices not in CREATED state are skipped, and the
-     *      difference between `msg.value` and the amount escrowed (including rounding dust) is refunded.
+     * @dev Caller must send exactly {getMetaInvoiceTokenValue} for native ETH: each non-canceled
+     *      sub-invoice's price, rounded up like a single invoice. Already-paid sub-invoices are included
+     *      but skipped, and the difference between `msg.value` and the amount escrowed is refunded.
      *      Reverts if no sub-invoice was paid.
      * @param _invoiceId The meta-invoice ID to pay.
      * @param _feeReceivers The fee receiver for each sub-invoice, in the same order as the meta-invoice's
@@ -381,6 +381,18 @@ interface IIntermediatedPaymentProcessor {
      * @return tokenValue The converted payment token amount.
      */
     function getTokenValueFromUsd(address _paymentToken, uint256 _usdAmount) external view returns (uint256 tokenValue);
+
+    /**
+     * @notice Returns what paying a meta-invoice in `_paymentToken` costs: the sum of each non-canceled
+     *         sub-invoice's price, each rounded up. Send exactly this to {payMetaInvoiceWithValue}.
+     * @param _metaInvoiceId The meta-invoice ID.
+     * @param _paymentToken The payment token (address(0) for native ETH).
+     * @return tokenValue The total payment token amount.
+     */
+    function getMetaInvoiceTokenValue(uint216 _metaInvoiceId, address _paymentToken)
+        external
+        view
+        returns (uint256 tokenValue);
 
     // ================================================================
     //                              EVENTS
