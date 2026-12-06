@@ -9,6 +9,9 @@ import { Sweeper } from "../src/Sweeper.sol";
 import { MockUsdc, MockWbtc } from "../test/mock/mERC20.sol";
 import { MockV3Aggregator } from "../test/mock/MockV3Aggregator.sol";
 import { MockWeth } from "../test/mock/MockWeth.sol";
+import { MainnetConfig } from "./config/MainnetConfig.sol";
+import { TestnetConfig } from "./config/TestnetConfig.sol";
+import { LocalConfig } from "./config/LocalConfig.sol";
 
 /// @notice Tokens and Chainlink feeds for the current network.
 struct Addr {
@@ -36,42 +39,9 @@ struct Core {
  */
 abstract contract DeployConfig is Script {
     uint96 constant FEE_RATE = 500;
-    uint32 constant TESTNET_ESCROW_HOLD_PERIOD = 5 minutes;
-    uint32 constant MAINNET_ESCROW_HOLD_PERIOD = 30 days;
-
-    // Base mainnet tokens
-    address constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
-    address constant WBTC = 0x0555E30da8f98308EdB960aa94C0Db47230d2B9c;
 
     /// @dev Canonical wrapped-native predeploy on Base mainnet and Base Sepolia.
     address constant WETH = 0x4200000000000000000000000000000000000006;
-
-    /// @dev Mock tokens already live on Base Sepolia, reused so the testnet never accumulates another pair.
-    address constant TESTNET_MOCK_USDC = 0x9652aF270a39E8F63Fa801F6293DEb944FdEB5B9;
-    address constant TESTNET_MOCK_WBTC = 0xc3a9d881A859EC02433eb0b6FaDC79F5678627b9;
-
-    // Base mainnet Chainlink price feeds
-    address constant USDC_USD_PRICE_FEED = 0x7e860098F58bBFC8648a4311b374B1D669a2bc6B;
-    address constant WBTC_USD_PRICE_FEED = 0x64c911996D3c6aC71f9b455B1E8E7266BcbD848F;
-    address constant NATIVE_TOKEN_USD_PRICE_FEED = 0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70;
-    address constant MAINNET_SEQUENCER_UPTIME_FEED = 0xBCF85224fc0756B9Fa45aA7892530B47e10b6433;
-
-    // Base Sepolia Chainlink price feeds
-    address constant TESTNET_USDC_PRICE_FEED = 0xd30e2101a97dcbAeBCBC04F14C3f624E67A35165;
-    address constant TESTNET_WBTC_PRICE_FEED = 0x0FB99723Aee6f420beAD13e6bBB79b7E6F034298;
-    address constant TESTNET_NATIVE_TOKEN_PRICE_FEED = 0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1;
-
-    // Mock feed answers (8 decimals) for local Anvil.
-    uint8 constant MOCK_FEED_DECIMALS = 8;
-    int256 constant MOCK_USDC_PRICE = 1e8;
-    int256 constant MOCK_WBTC_PRICE = 90_000e8;
-    int256 constant MOCK_NATIVE_TOKEN_PRICE = 1960e8;
-
-    uint96 constant FEED_HEARTBEAT = 24 hours;
-
-    uint256 constant TESTNET_CHAIN_ID = 84532;
-    uint256 constant MAINNET_CHAIN_ID = 8453;
-    uint256 constant LOCAL_CHAIN_ID = 31337;
 
     uint256 constant INITIAL_THRESHOLD = 2;
 
@@ -79,11 +49,11 @@ abstract contract DeployConfig is Script {
     address constant DEFAULT_FEE_SIGNER = 0x06124927895eF15c6f436988E47C73a80c220c3b;
 
     address constant SIGNER_ONE = 0x60D7dD3b4248D53Abba8DA999B22023656A2E4B3;
-    address constant SIGNER_TWO = 0x0f447989b14A3f0bbf08808020Ec1a6DE0b8cbC4;
+    address constant SIGNER_TWO = 0x62775504Fc519717fF45F2A20Eb861EB8ae8C6c3;
     address[] signers = [SIGNER_ONE, SIGNER_TWO];
 
     /// @dev Bump the version (or set CREATE2_SALT) to redeploy at fresh addresses.
-    bytes32 constant DEFAULT_SALT = keccak256("sapphiredao.payment-processor.deploy.testnet");
+    bytes32 constant DEFAULT_SALT = keccak256("sapphiredao.payment-processor.deploy");
 
     function _deploySalt() internal view returns (bytes32 salt) {
         salt = vm.envOr("CREATE2_SALT", DEFAULT_SALT);
@@ -183,39 +153,47 @@ abstract contract DeployConfig is Script {
         console.log("Storage owner:", _core.ppStorage.owner());
     }
 
-    /// @notice 30 days on Base mainnet, 5 minutes everywhere else.
+    /// @notice Mainnet's hold period on Base mainnet, the testnet's everywhere else.
     function _escrowHoldPeriod() internal view returns (uint32 holdPeriod) {
-        holdPeriod = block.chainid == MAINNET_CHAIN_ID ? MAINNET_ESCROW_HOLD_PERIOD : TESTNET_ESCROW_HOLD_PERIOD;
+        holdPeriod = block.chainid == MainnetConfig.CHAIN_ID
+            ? MainnetConfig.ESCROW_HOLD_PERIOD
+            : TestnetConfig.ESCROW_HOLD_PERIOD;
+    }
+
+    /// @notice Mainnet's feed heartbeat on Base mainnet, the testnet's everywhere else.
+    function _feedHeartbeat() internal view returns (uint96 heartbeat) {
+        heartbeat =
+            block.chainid == MainnetConfig.CHAIN_ID ? MainnetConfig.FEED_HEARTBEAT : TestnetConfig.FEED_HEARTBEAT;
     }
 
     function _networkName() internal view returns (string memory) {
-        if (block.chainid == MAINNET_CHAIN_ID) return "Base Mainnet";
-        if (block.chainid == LOCAL_CHAIN_ID) return "Localhost (Anvil)";
+        if (block.chainid == MainnetConfig.CHAIN_ID) return "Base Mainnet";
+        if (block.chainid == LocalConfig.CHAIN_ID) return "Localhost (Anvil)";
         return "Base Sepolia";
     }
 
     /// @notice Tokens and feeds for the current network, deploying mocks where the network has none.
     function _network(bytes32 _salt) internal returns (Addr memory) {
-        if (block.chainid == MAINNET_CHAIN_ID) {
+        if (block.chainid == MainnetConfig.CHAIN_ID) {
             return Addr({
-                usdcPriceFeed: USDC_USD_PRICE_FEED,
-                wbtcPriceFeed: WBTC_USD_PRICE_FEED,
-                nativeTokenPriceFeed: NATIVE_TOKEN_USD_PRICE_FEED,
-                sequencerUptimeFeed: MAINNET_SEQUENCER_UPTIME_FEED,
-                usdc: USDC,
-                wbtc: WBTC,
+                usdcPriceFeed: MainnetConfig.USDC_USD_PRICE_FEED,
+                wbtcPriceFeed: MainnetConfig.WBTC_USD_PRICE_FEED,
+                nativeTokenPriceFeed: MainnetConfig.NATIVE_TOKEN_USD_PRICE_FEED,
+                sequencerUptimeFeed: MainnetConfig.SEQUENCER_UPTIME_FEED,
+                usdc: MainnetConfig.USDC,
+                wbtc: MainnetConfig.WBTC,
                 weth: WETH
             });
         }
 
-        if (block.chainid == TESTNET_CHAIN_ID) {
+        if (block.chainid == TestnetConfig.CHAIN_ID) {
             return Addr({
-                usdcPriceFeed: TESTNET_USDC_PRICE_FEED,
-                wbtcPriceFeed: TESTNET_WBTC_PRICE_FEED,
-                nativeTokenPriceFeed: TESTNET_NATIVE_TOKEN_PRICE_FEED,
+                usdcPriceFeed: TestnetConfig.USDC_USD_PRICE_FEED,
+                wbtcPriceFeed: TestnetConfig.WBTC_USD_PRICE_FEED,
+                nativeTokenPriceFeed: TestnetConfig.NATIVE_TOKEN_USD_PRICE_FEED,
                 sequencerUptimeFeed: address(0),
-                usdc: TESTNET_MOCK_USDC,
-                wbtc: TESTNET_MOCK_WBTC,
+                usdc: TestnetConfig.MOCK_USDC,
+                wbtc: TestnetConfig.MOCK_WBTC,
                 weth: WETH
             });
         }
@@ -223,11 +201,11 @@ abstract contract DeployConfig is Script {
         address usdc = _mockToken("MockUsdc", _salt, type(MockUsdc).creationCode, "Mock Usdc", "mUsdc");
         address wbtc = _mockToken("MockWbtc", _salt, type(MockWbtc).creationCode, "Mock WBtc", "mWBtc");
 
-        if (block.chainid == LOCAL_CHAIN_ID) {
+        if (block.chainid == LocalConfig.CHAIN_ID) {
             return Addr({
-                usdcPriceFeed: _mockFeed("Mock USDC feed", _salt, MOCK_USDC_PRICE),
-                wbtcPriceFeed: _mockFeed("Mock WBTC feed", _salt, MOCK_WBTC_PRICE),
-                nativeTokenPriceFeed: _mockFeed("Mock ETH feed", _salt, MOCK_NATIVE_TOKEN_PRICE),
+                usdcPriceFeed: _mockFeed("Mock USDC feed", _salt, LocalConfig.MOCK_USDC_PRICE),
+                wbtcPriceFeed: _mockFeed("Mock WBTC feed", _salt, LocalConfig.MOCK_WBTC_PRICE),
+                nativeTokenPriceFeed: _mockFeed("Mock ETH feed", _salt, LocalConfig.MOCK_NATIVE_TOKEN_PRICE),
                 sequencerUptimeFeed: address(0),
                 usdc: usdc,
                 wbtc: wbtc,
@@ -236,9 +214,9 @@ abstract contract DeployConfig is Script {
         }
 
         return Addr({
-            usdcPriceFeed: TESTNET_USDC_PRICE_FEED,
-            wbtcPriceFeed: TESTNET_WBTC_PRICE_FEED,
-            nativeTokenPriceFeed: TESTNET_NATIVE_TOKEN_PRICE_FEED,
+            usdcPriceFeed: TestnetConfig.USDC_USD_PRICE_FEED,
+            wbtcPriceFeed: TestnetConfig.WBTC_USD_PRICE_FEED,
+            nativeTokenPriceFeed: TestnetConfig.NATIVE_TOKEN_USD_PRICE_FEED,
             sequencerUptimeFeed: address(0),
             usdc: usdc,
             wbtc: wbtc,
@@ -265,7 +243,7 @@ abstract contract DeployConfig is Script {
         feed = _create2(
             _label,
             _salt,
-            abi.encodePacked(type(MockV3Aggregator).creationCode, abi.encode(MOCK_FEED_DECIMALS, _answer))
+            abi.encodePacked(type(MockV3Aggregator).creationCode, abi.encode(LocalConfig.MOCK_FEED_DECIMALS, _answer))
         );
     }
 }

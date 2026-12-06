@@ -68,9 +68,9 @@ contract DeployIntermediated is DeployConfig {
         console.log("");
     }
 
-    /// @dev Mock feeds (non-mainnet) report a static timestamp, so heartbeat 0 disables the staleness check there.
+    /// @dev Heartbeat per network, from {_feedHeartbeat}.
     function _setPriceFeeds(OracleManager _oracle, Addr memory _addr) private {
-        uint96 heartbeat = block.chainid == MAINNET_CHAIN_ID ? FEED_HEARTBEAT : 0;
+        uint96 heartbeat = _feedHeartbeat();
 
         _oracle.setPriceFeed(
             address(0),
