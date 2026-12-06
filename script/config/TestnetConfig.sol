@@ -6,6 +6,7 @@ library TestnetConfig {
     uint256 internal constant CHAIN_ID = 84532;
 
     uint32 internal constant ESCROW_HOLD_PERIOD = 5 minutes;
+    uint256 internal constant MINIMUM_INVOICE_VALUE = 0.005 ether;
     /// @dev 0 disables the staleness check off mainnet.
     uint96 internal constant FEED_HEARTBEAT = 0;
 

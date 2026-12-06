@@ -160,6 +160,13 @@ abstract contract DeployConfig is Script {
             : TestnetConfig.ESCROW_HOLD_PERIOD;
     }
 
+    /// @notice Mainnet's minimum invoice value on Base mainnet, the testnet's everywhere else.
+    function _minimumInvoiceValue() internal view returns (uint256 minimum) {
+        minimum = block.chainid == MainnetConfig.CHAIN_ID
+            ? MainnetConfig.MINIMUM_INVOICE_VALUE
+            : TestnetConfig.MINIMUM_INVOICE_VALUE;
+    }
+
     /// @notice Mainnet's feed heartbeat on Base mainnet, the testnet's everywhere else.
     function _feedHeartbeat() internal view returns (uint96 heartbeat) {
         heartbeat =

@@ -7,6 +7,7 @@ import { IntermediatedPaymentProcessor } from "../src/IntermediatedPaymentProces
 import { OracleManager } from "../src/OracleManager.sol";
 import { IOracleManager } from "../src/interface/IOracleManager.sol";
 import { PaymentProcessorStorage } from "../src/PaymentProcessorStorage.sol";
+import { MainnetConfig } from "./config/MainnetConfig.sol";
 
 /**
  * @title DeployIntermediated
@@ -78,6 +79,12 @@ contract DeployIntermediated is DeployConfig {
                 aggregator: _addr.nativeTokenPriceFeed, heartbeat: heartbeat, allowed: true
             })
         );
+
+        if (block.chainid == MainnetConfig.CHAIN_ID && !MainnetConfig.ERC20_PAYMENTS_ENABLED) {
+            console.log("Price feeds set: ETH/USD (ERC20 payments disabled on mainnet)");
+            return;
+        }
+
         _oracle.setPriceFeed(
             _addr.usdc,
             IOracleManager.PriceFeedConfig({ aggregator: _addr.usdcPriceFeed, heartbeat: heartbeat, allowed: true })

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.38;
 
-import { ISimplePaymentProcessor } from "../../src/SimplePaymentProcessor.sol";
+import { ISimplePaymentProcessor, SimplePaymentProcessor } from "../../src/SimplePaymentProcessor.sol";
 import { SimplePaymentProcessorSetUp } from "../utils/SimplePaymentProcessorSetUp.sol";
 import { IEscrow } from "src/interface/IEscrow.sol";
 import { NoReceiveEther } from "../utils/NoReceiveEther.sol";
@@ -16,7 +16,6 @@ import {
     RELEASED,
     BURNED,
     BASIS_POINTS,
-    MINIMUM_INVOICE_VALUE,
     SELLER_DEFAULT_DECISION_WINDOW
 } from "src/constants/Simple.sol";
 
@@ -27,21 +26,31 @@ contract SimplePaymentProcessorTest is SimplePaymentProcessorSetUp {
         assertEq(ppStorage.FEE_RATE(), FEE_RATE);
         assertEq(ppStorage.FEE_RECEIVER(), feeReceiver);
         assertEq(simplePP.getNextInvoiceNonce(), 1);
-        assertEq(MINIMUM_INVOICE_VALUE, MINIMUM_INVOICE_VALUE);
+        assertEq(simplePP.MINIMUM_INVOICE_VALUE(), TEST_MINIMUM_INVOICE_VALUE);
         assertEq(simplePP.AUTOMATION(), address(automation));
     }
 
     function test_configurationIsFixedAtDeployment() public view {
         // The automation pairing, minimum invoice value and decision window can no longer change.
         assertEq(simplePP.AUTOMATION(), address(automation));
-        assertEq(MINIMUM_INVOICE_VALUE, MINIMUM_INVOICE_VALUE);
+        assertEq(simplePP.MINIMUM_INVOICE_VALUE(), TEST_MINIMUM_INVOICE_VALUE);
         assertEq(SELLER_DEFAULT_DECISION_WINDOW, SELLER_DEFAULT_DECISION_WINDOW);
     }
 
     function test_invoiceBelowTheFixedMinimumIsRejected() public {
         vm.prank(sellerOne);
         vm.expectRevert(ISimplePaymentProcessor.ValueIsTooLow.selector);
-        simplePP.createInvoice(MINIMUM_INVOICE_VALUE - 1, "", false);
+        simplePP.createInvoice(TEST_MINIMUM_INVOICE_VALUE - 1, "", false);
+    }
+
+    function test_constructorRejectsZeroHoldPeriod() public {
+        vm.expectRevert(ISimplePaymentProcessor.InvalidHoldPeriod.selector);
+        new SimplePaymentProcessor(address(ppStorage), address(0), address(0), 0, TEST_MINIMUM_INVOICE_VALUE);
+    }
+
+    function test_constructorRejectsZeroMinimumInvoiceValue() public {
+        vm.expectRevert(ISimplePaymentProcessor.InvalidMinimumInvoiceValue.selector);
+        new SimplePaymentProcessor(address(ppStorage), address(0), address(0), TEST_ESCROW_HOLD_PERIOD, 0);
     }
 
     function test_invoiceCreation() public {

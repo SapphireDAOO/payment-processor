@@ -28,6 +28,7 @@ abstract contract BaseSetUp is Test, IAuthorizedAddressProvider, IPendingProcess
 
     /// @dev The system-wide escrow hold period every test invoice runs with.
     uint32 constant TEST_ESCROW_HOLD_PERIOD = 1 days;
+    uint256 constant TEST_MINIMUM_INVOICE_VALUE = 0.005 ether;
     uint256 constant DEFAULT_GAS_Threshold = 100_000;
 
     bytes32 internal constant TEST_SALT = keccak256("payment-processor.test");

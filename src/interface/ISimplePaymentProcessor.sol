@@ -13,6 +13,9 @@ interface ISimplePaymentProcessor {
     /// @notice Thrown when deploying with a zero escrow hold period.
     error InvalidHoldPeriod();
 
+    /// @notice Thrown when deploying with a zero minimum invoice value.
+    error InvalidMinimumInvoiceValue();
+
     /// @notice Thrown when the caller is not the invoice's seller.
     error NotAuthorized();
 
@@ -100,7 +103,7 @@ interface ISimplePaymentProcessor {
      * @notice Creates a new invoice with the caller as seller.
      * @dev Optionally stores an encrypted note. The escrow hold period is the processor-wide
      *      `ESCROW_HOLD_PERIOD`, fixed at deployment.
-     * @param _price The price of the invoice in wei; at least `MINIMUM_INVOICE_VALUE`.
+     * @param _price The price of the invoice in wei; at least `MINIMUM_INVOICE_VALUE`, fixed at deployment.
      * @param _storageRef A bytes-encoded reference to the user's notes storage.
      * @param _share Whether the note is shared with the other party.
      * @return invoiceId The unique ID of the newly created invoice.

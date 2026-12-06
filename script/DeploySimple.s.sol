@@ -30,6 +30,7 @@ contract DeploySimple is DeployConfig {
     function _deploySimple(bytes32 _salt, address _ppStorage) internal returns (SimpleDeployer deployer) {
         console.log("--- Simple processor ---");
         console.log("Hold period (s):", _escrowHoldPeriod());
+        console.log("Minimum invoice (wei):", _minimumInvoiceValue());
 
         deployer = SimpleDeployer(
             _create2(
@@ -39,7 +40,12 @@ contract DeploySimple is DeployConfig {
 
         if (address(deployer.simplePaymentProcessor()) == address(0)) {
             deployer.deploy(
-                ISimpleDeployer.Params({ salt: _salt, ppStorage: _ppStorage, escrowHoldPeriod: _escrowHoldPeriod() }),
+                ISimpleDeployer.Params({
+                    salt: _salt,
+                    ppStorage: _ppStorage,
+                    escrowHoldPeriod: _escrowHoldPeriod(),
+                    minimumInvoiceValue: _minimumInvoiceValue()
+                }),
                 ISimpleDeployer.InitCodes({
                     notes: type(Notes).creationCode,
                     simplePaymentProcessor: type(SimplePaymentProcessor).creationCode,

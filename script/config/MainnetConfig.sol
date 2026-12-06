@@ -7,6 +7,10 @@ library MainnetConfig {
 
     uint32 internal constant ESCROW_HOLD_PERIOD = 5 minutes;
     uint96 internal constant FEED_HEARTBEAT = 24 hours;
+    uint256 internal constant MINIMUM_INVOICE_VALUE = 0.0005 ether;
+
+    /// @dev ETH-only for now: intermediated invoices can only accept tokens with a registered feed.
+    bool internal constant ERC20_PAYMENTS_ENABLED = false;
 
     // Tokens
     address internal constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;

@@ -8,7 +8,6 @@ import { SimplePaymentProcessor } from "../../src/SimplePaymentProcessor.sol";
 import { PaymentAutomation } from "../../src/PaymentAutomation.sol";
 import { Notes } from "../../src/Notes.sol";
 import { INotes } from "../../src/interface/INotes.sol";
-import { MINIMUM_INVOICE_VALUE } from "../../src/constants/Simple.sol";
 import { MockWeth } from "../mock/MockWeth.sol";
 import { Test } from "forge-std/Test.sol";
 
@@ -18,6 +17,7 @@ contract SimpleDeployerTest is Test {
 
     bytes32 constant SALT = keccak256("payment-processor.simple-deployer.test");
     uint32 constant HOLD_PERIOD = 1 days;
+    uint256 constant MINIMUM_VALUE = 0.0005 ether;
 
     function setUp() public {
         ppStorage = new PaymentProcessorStorage(
@@ -40,6 +40,7 @@ contract SimpleDeployerTest is Test {
         assertEq(address(processor.PP_STORAGE()), address(ppStorage));
         assertEq(processor.AUTOMATION(), address(automation));
         assertEq(processor.ESCROW_HOLD_PERIOD(), HOLD_PERIOD);
+        assertEq(processor.MINIMUM_INVOICE_VALUE(), MINIMUM_VALUE);
 
         assertEq(address(automation.PROCESSOR()), address(processor));
         assertEq(address(automation.PP_STORAGE()), address(ppStorage));
@@ -51,7 +52,7 @@ contract SimpleDeployerTest is Test {
         address seller = address(0x5e11);
 
         vm.prank(seller);
-        uint216 invoiceId = deployer.simplePaymentProcessor().createInvoice(MINIMUM_INVOICE_VALUE, "ref", false);
+        uint216 invoiceId = deployer.simplePaymentProcessor().createInvoice(MINIMUM_VALUE, "ref", false);
         assertEq(notes.getNoteCount(invoiceId), 1);
 
         notes.createNote(invoiceId, address(this), "ref", false);
@@ -80,7 +81,9 @@ contract SimpleDeployerTest is Test {
     }
 
     function _params() internal view returns (ISimpleDeployer.Params memory) {
-        return ISimpleDeployer.Params({ salt: SALT, ppStorage: address(ppStorage), escrowHoldPeriod: HOLD_PERIOD });
+        return ISimpleDeployer.Params({
+            salt: SALT, ppStorage: address(ppStorage), escrowHoldPeriod: HOLD_PERIOD, minimumInvoiceValue: MINIMUM_VALUE
+        });
     }
 
     function _initCodes() internal pure returns (ISimpleDeployer.InitCodes memory) {

@@ -26,8 +26,9 @@ abstract contract SimplePaymentProcessorSetUp is BaseSetUp {
             address(this)
         );
 
-        simplePP =
-            new SimplePaymentProcessor(_predictedStorage, _notesAddress, predictedAutomation, TEST_ESCROW_HOLD_PERIOD);
+        simplePP = new SimplePaymentProcessor(
+            _predictedStorage, _notesAddress, predictedAutomation, TEST_ESCROW_HOLD_PERIOD, TEST_MINIMUM_INVOICE_VALUE
+        );
         pendingProcessorAddress = address(simplePP);
         automation = new PaymentAutomation{ salt: TEST_SALT }(_predictedStorage);
         require(address(automation) == predictedAutomation, "automation deployed away from prediction");

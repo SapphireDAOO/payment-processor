@@ -23,7 +23,6 @@ import {
     BURNED,
     BASIS_POINTS,
     SELLER_DEFAULT_DECISION_WINDOW,
-    MINIMUM_INVOICE_VALUE,
     MAX_WITHDRAWAL_RETRIES
 } from "./constants/Simple.sol";
 
@@ -47,6 +46,9 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
 
     /// @notice Seconds an escrow holds a payment after acceptance, before release.
     uint32 public immutable ESCROW_HOLD_PERIOD;
+
+    /// @notice Smallest invoice a seller may create, in wei.
+    uint256 public immutable MINIMUM_INVOICE_VALUE;
 
     /// @notice The {PaymentAutomation} keeper adapter paired with this processor; fixed at deployment.
     address public immutable AUTOMATION;
@@ -87,19 +89,23 @@ contract SimplePaymentProcessor is ISimplePaymentProcessor, ReentrancyGuard {
      * @param _notesAddress Address of the notes contract used for invoice notes.
      * @param _automationAddress The paired keeper adapter.
      * @param _escrowHoldPeriod Seconds an escrow holds a payment before release. Must be non-zero.
+     * @param _minimumInvoiceValue Smallest invoice a seller may create, in wei. Must be non-zero.
      */
     constructor(
         address _paymentProcessorStorageAddress,
         address _notesAddress,
         address _automationAddress,
-        uint32 _escrowHoldPeriod
+        uint32 _escrowHoldPeriod,
+        uint256 _minimumInvoiceValue
     ) {
         if (_escrowHoldPeriod == 0) revert InvalidHoldPeriod();
+        if (_minimumInvoiceValue == 0) revert InvalidMinimumInvoiceValue();
 
         PP_STORAGE = IPaymentProcessorStorage(_paymentProcessorStorageAddress);
         NOTES = INotes(_notesAddress);
         AUTOMATION = _automationAddress;
         ESCROW_HOLD_PERIOD = _escrowHoldPeriod;
+        MINIMUM_INVOICE_VALUE = _minimumInvoiceValue;
         nextInvoiceNonce = 1;
     }
 

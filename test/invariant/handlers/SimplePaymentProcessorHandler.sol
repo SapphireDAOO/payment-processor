@@ -4,7 +4,7 @@ pragma solidity 0.8.38;
 import { ISimplePaymentProcessor, SimplePaymentProcessor } from "src/SimplePaymentProcessor.sol";
 import { Test } from "forge-std/Test.sol";
 
-import { CREATED, PAID, ACCEPTED, MINIMUM_INVOICE_VALUE } from "src/constants/Simple.sol";
+import { CREATED, PAID, ACCEPTED } from "src/constants/Simple.sol";
 
 contract SimplePaymentProcessorHandler is Test {
     SimplePaymentProcessor public pp;
@@ -53,7 +53,7 @@ contract SimplePaymentProcessorHandler is Test {
     }
 
     function createInvoice(uint256 _price, uint32 _holdPeriod) public {
-        uint256 minValue = MINIMUM_INVOICE_VALUE;
+        uint256 minValue = pp.MINIMUM_INVOICE_VALUE();
         if (minValue > INVOICE_PRICE) return;
         _price = bound(_price, minValue, INVOICE_PRICE);
         _holdPeriod = uint32(bound(uint256(_holdPeriod), 0, 30 days));

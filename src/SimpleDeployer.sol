@@ -51,7 +51,13 @@ contract SimpleDeployer is ISimpleDeployer {
                     _params.salt,
                     abi.encodePacked(
                         _initCodes.simplePaymentProcessor,
-                        abi.encode(_params.ppStorage, notesAddress, automationAddress, _params.escrowHoldPeriod)
+                        abi.encode(
+                            _params.ppStorage,
+                            notesAddress,
+                            automationAddress,
+                            _params.escrowHoldPeriod,
+                            _params.minimumInvoiceValue
+                        )
                     )
                 ))
         );
