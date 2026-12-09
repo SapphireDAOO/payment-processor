@@ -30,7 +30,9 @@ contract OracleManagerTest is BaseSetUp {
         // Warp past the 1-hour sequencer grace period
         vm.warp(2 hours);
 
-        oracle = new OracleManager(address(ppStorage), address(seqFeed));
+        oracle = new OracleManager(
+            address(ppStorage), address(seqFeed), new address[](0), new IOracleManager.PriceFeedConfig[](0)
+        );
 
         vm.prank(admin);
         oracle.setPriceFeed(
@@ -51,6 +53,27 @@ contract OracleManagerTest is BaseSetUp {
     function test_constructor() public view {
         assertEq(address(oracle.PP_STORAGE()), address(ppStorage));
         assertEq(oracle.SEQUENCER_UPTIME_FEED(), address(seqFeed));
+    }
+
+    function test_constructorInitializesFeedsWithoutStorageOwnership() public {
+        address[] memory tokens = new address[](1);
+        tokens[0] = address(0);
+        IOracleManager.PriceFeedConfig[] memory configs = new IOracleManager.PriceFeedConfig[](1);
+        configs[0] =
+            IOracleManager.PriceFeedConfig({ aggregator: address(priceFeed), heartbeat: HEARTBEAT, allowed: true });
+
+        OracleManager initialized = new OracleManager(address(ppStorage), address(0), tokens, configs);
+
+        assertTrue(initialized.isSupportedToken(address(0)));
+        assertEq(initialized.getUsdPerToken(address(0)), uint256(INITIAL_PRICE));
+        vm.expectRevert(IOracleManager.NotAuthorized.selector);
+        initialized.setPriceFeed(address(0), configs[0]);
+    }
+
+    function test_constructorRejectsMismatchedInitialFeeds() public {
+        address[] memory tokens = new address[](1);
+        vm.expectRevert(IOracleManager.InitialFeedLengthMismatch.selector);
+        new OracleManager(address(ppStorage), address(0), tokens, new IOracleManager.PriceFeedConfig[](0));
     }
 
     // ── setPriceFeed ─────────────────────────────────────────────────────────────
@@ -189,7 +212,9 @@ contract OracleManagerTest is BaseSetUp {
     }
 
     function test_zeroSequencerFeedDisablesTheCheck() public {
-        OracleManager noSeqOracle = new OracleManager(address(ppStorage), address(0));
+        OracleManager noSeqOracle = new OracleManager(
+            address(ppStorage), address(0), new address[](0), new IOracleManager.PriceFeedConfig[](0)
+        );
         vm.prank(admin);
         noSeqOracle.setPriceFeed(
             TOKEN,
@@ -277,7 +302,9 @@ contract OracleManagerTest is BaseSetUp {
     }
 
     function test_getUsdPerToken_noSequencerFeedConfigured() public {
-        OracleManager noSeqOracle = new OracleManager(address(ppStorage), address(0));
+        OracleManager noSeqOracle = new OracleManager(
+            address(ppStorage), address(0), new address[](0), new IOracleManager.PriceFeedConfig[](0)
+        );
         vm.prank(admin);
         noSeqOracle.setPriceFeed(
             TOKEN,

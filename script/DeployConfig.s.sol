@@ -40,15 +40,15 @@ struct Core {
 abstract contract DeployConfig is Script {
     uint96 constant FEE_RATE = 500;
 
-    /// @dev Canonical wrapped-native predeploy on Base mainnet and Base Sepolia.
-    address constant WETH = 0x4200000000000000000000000000000000000006;
+    /// @dev Canonical wrapped-native predeploy on Base Sepolia.
+    address constant BASE_WETH = 0x4200000000000000000000000000000000000006;
 
     uint256 constant INITIAL_THRESHOLD = 2;
 
     /// @dev Key whose signature authorizes the per-invoice fee receiver. Override with FEE_SIGNER.
     address constant DEFAULT_FEE_SIGNER = 0x06124927895eF15c6f436988E47C73a80c220c3b;
 
-    address constant SIGNER_ONE = 0x60D7dD3b4248D53Abba8DA999B22023656A2E4B3;
+    address constant SIGNER_ONE = 0x929bCf6781f20aCca502631d09F542df603fcaE8;
     address constant SIGNER_TWO = 0x62775504Fc519717fF45F2A20Eb861EB8ae8C6c3;
     address[] signers = [SIGNER_ONE, SIGNER_TWO];
 
@@ -89,8 +89,17 @@ abstract contract DeployConfig is Script {
     /// @notice Storage configuration; the deployer owns it until ownership moves to the MultiSig.
     function _storageConfig(address _weth) internal view returns (IPaymentProcessorStorage.Configuration memory) {
         return IPaymentProcessorStorage.Configuration({
-            owner: msg.sender, feeReceiver: msg.sender, intermediatedPlatformsOperator: msg.sender, weth: _weth
+            owner: msg.sender,
+            feeReceiver: msg.sender,
+            intermediatedPlatformsOperator: _intermediatedOperator(),
+            weth: _weth
         });
+    }
+
+    function _intermediatedOperator() internal view returns (address) {
+        address defaultOperator =
+            block.chainid == MainnetConfig.CHAIN_ID ? MainnetConfig.INTERMEDIATED_OPERATOR : msg.sender;
+        return vm.envOr("INTERMEDIATED_OPERATOR", defaultOperator);
     }
 
     /// @notice The address in env `_key`, or `_initCode` deployed through {_create2} when unset.
@@ -120,12 +129,25 @@ abstract contract DeployConfig is Script {
         core.sweeper = Sweeper(_reuseOrDeploy("SWEEPER", "Sweeper", _salt, _sweeperInitCode(address(core.ppStorage))));
 
         // Without a fee signer every acceptPayment and payInvoice reverts with InvalidFeeAuthorization.
-        address feeSigner = vm.envOr("FEE_SIGNER", DEFAULT_FEE_SIGNER);
+        address defaultFeeSigner =
+            block.chainid == MainnetConfig.CHAIN_ID ? MainnetConfig.FEE_SIGNER : DEFAULT_FEE_SIGNER;
+        address feeSigner = vm.envOr("FEE_SIGNER", defaultFeeSigner);
         if (core.ppStorage.owner() != msg.sender) {
             console.log("Fee signer left as set by the owner:", core.ppStorage.getFeeSigner());
-        } else if (core.ppStorage.getFeeSigner() != feeSigner) {
-            core.ppStorage.setFeeSigner(feeSigner);
-            console.log("Fee signer set:", feeSigner);
+            console.log(
+                "Intermediated operator left as set by the owner:", core.ppStorage.getIntermediatedPlatformsOperator()
+            );
+        } else {
+            if (core.ppStorage.getFeeSigner() != feeSigner) {
+                core.ppStorage.setFeeSigner(feeSigner);
+                console.log("Fee signer set:", feeSigner);
+            }
+
+            address operator = _intermediatedOperator();
+            if (core.ppStorage.getIntermediatedPlatformsOperator() != operator) {
+                core.ppStorage.setIntermediatedPlatformsOperator(operator);
+                console.log("Intermediated operator set:", operator);
+            }
         }
         console.log("");
     }
@@ -174,7 +196,7 @@ abstract contract DeployConfig is Script {
     }
 
     function _networkName() internal view returns (string memory) {
-        if (block.chainid == MainnetConfig.CHAIN_ID) return "Base Mainnet";
+        if (block.chainid == MainnetConfig.CHAIN_ID) return "Ethereum Mainnet";
         if (block.chainid == LocalConfig.CHAIN_ID) return "Localhost (Anvil)";
         return "Base Sepolia";
     }
@@ -183,13 +205,13 @@ abstract contract DeployConfig is Script {
     function _network(bytes32 _salt) internal returns (Addr memory) {
         if (block.chainid == MainnetConfig.CHAIN_ID) {
             return Addr({
-                usdcPriceFeed: MainnetConfig.USDC_USD_PRICE_FEED,
-                wbtcPriceFeed: MainnetConfig.WBTC_USD_PRICE_FEED,
+                usdcPriceFeed: address(0),
+                wbtcPriceFeed: address(0),
                 nativeTokenPriceFeed: MainnetConfig.NATIVE_TOKEN_USD_PRICE_FEED,
-                sequencerUptimeFeed: MainnetConfig.SEQUENCER_UPTIME_FEED,
-                usdc: MainnetConfig.USDC,
-                wbtc: MainnetConfig.WBTC,
-                weth: WETH
+                sequencerUptimeFeed: address(0),
+                usdc: address(0),
+                wbtc: address(0),
+                weth: MainnetConfig.WETH
             });
         }
 
@@ -201,7 +223,7 @@ abstract contract DeployConfig is Script {
                 sequencerUptimeFeed: address(0),
                 usdc: TestnetConfig.MOCK_USDC,
                 wbtc: TestnetConfig.MOCK_WBTC,
-                weth: WETH
+                weth: BASE_WETH
             });
         }
 
@@ -227,7 +249,7 @@ abstract contract DeployConfig is Script {
             sequencerUptimeFeed: address(0),
             usdc: usdc,
             wbtc: wbtc,
-            weth: WETH
+            weth: BASE_WETH
         });
     }
 

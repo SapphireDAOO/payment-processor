@@ -69,6 +69,7 @@ contract SimpleDeployer is ISimpleDeployer {
 
         pendingAuthorized.push(address(simplePaymentProcessor));
         pendingAuthorized.push(DEPLOYER);
+        if (_params.notesOperator != address(0)) pendingAuthorized.push(_params.notesOperator);
         notes = Notes(Create2.deploy(0, _params.salt, notesInitCode));
         delete pendingAuthorized;
         if (address(notes) != notesAddress) revert AddressMismatch(notesAddress, address(notes));

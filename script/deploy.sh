@@ -8,8 +8,9 @@
 #   intermediated  MultiSig, PaymentProcessorStorage, Sweeper, IntermediatedPaymentProcessor, OracleManager
 #   simple         SimplePaymentProcessor, PaymentAutomation, Notes
 #
-# Reads from .env: TEST_NET_RPC_URL, MAINNET_RPC, ETHERSCAN_API_KEY, SENDER, and optionally
-# FEE_SIGNER, CREATE2_SALT, MULTISIG, PP_STORAGE, SWEEPER, ORACLE_MANAGER and HANDOVER.
+# Reads from .env: TEST_NET_RPC_URL, MAINNET_RPC, ETHERSCAN_API_KEY, SENDER, MAINNET_SENDER, and optionally
+# FEE_SIGNER, INTERMEDIATED_OPERATOR, NOTES_OPERATOR, CREATE2_SALT, MULTISIG,
+# PP_STORAGE, SWEEPER, ORACLE_MANAGER and HANDOVER.
 # MULTISIG, PP_STORAGE, SWEEPER and ORACLE_MANAGER reuse a deployed contract; unset ones are deployed.
 # Set HANDOVER=true on the last run to transfer storage ownership to the MultiSig.
 
@@ -59,13 +60,13 @@ case "$NETWORK" in
     mainnet)
         require MAINNET_RPC
         require ETHERSCAN_API_KEY
-        require SENDER
+        require MAINNET_SENDER
         RPC_URL="$MAINNET_RPC"
-        SIGNING_ARGS=(--account sp-key --sender "$SENDER")
+        SIGNING_ARGS=(--account sph --sender "$MAINNET_SENDER")
         VERIFY_ARGS=(--verify --etherscan-api-key "$ETHERSCAN_API_KEY")
-        SIGNER_ADDR="$SENDER"
+        SIGNER_ADDR="$MAINNET_SENDER"
         if [[ "$DRY_RUN" == false ]]; then
-            read -rp "Deploy $TARGET to MAINNET as $SENDER? [y/N] " reply
+            read -rp "Deploy $TARGET to MAINNET as $MAINNET_SENDER? [y/N] " reply
             [[ "$reply" == "y" || "$reply" == "Y" ]] || die "aborted"
         fi
         ;;
@@ -81,6 +82,11 @@ case "$TARGET" in
 esac
 
 [[ -n "${RPC_OVERRIDE:-}" ]] && RPC_URL="$RPC_OVERRIDE"
+
+if [[ "$NETWORK" == mainnet ]]; then
+    chain_id=$(cast chain-id --rpc-url "$RPC_URL")
+    [[ "$chain_id" == 1 ]] || die "mainnet deployment requires Ethereum chain ID 1 (RPC returned $chain_id)"
+fi
 
 # forge fixes the nonce for every transaction before sending the first one, so anything still in
 # flight from an earlier run lands underneath it and the whole run aborts on "nonce too low".
@@ -109,7 +115,9 @@ echo "Network:    $NETWORK"
 echo "Target:     $TARGET ($SCRIPT)"
 echo "RPC:        $RPC_URL"
 echo "Signer:     $SIGNER_ADDR (nonce $latest, settled)"
-echo "Fee signer: ${FEE_SIGNER:-<DeployConfig.s.sol default>}"
+echo "Fee signer: ${FEE_SIGNER:-<network default>}"
+echo "Intermediated operator: ${INTERMEDIATED_OPERATOR:-<network default>}"
+echo "Notes operator: ${NOTES_OPERATOR:-<network default>}"
 echo "Gas mult:   ${GAS_MULTIPLIER:-130}%"
 echo "Salt:       ${CREATE2_SALT:-<DeployConfig.s.sol default>}"
 echo "MultiSig:   ${MULTISIG:-<deploy>}"

@@ -26,12 +26,14 @@ interface ISimpleDeployer is IAuthorizedAddressProvider, IPendingProcessorProvid
      * @param ppStorage The deployed PaymentProcessorStorage.
      * @param escrowHoldPeriod Seconds an escrow holds a payment before release.
      * @param minimumInvoiceValue Smallest invoice a seller may create, in wei.
+     * @param notesOperator Additional address authorized to write notes; zero disables the extra writer.
      */
     struct Params {
         bytes32 salt;
         address ppStorage;
         uint32 escrowHoldPeriod;
         uint256 minimumInvoiceValue;
+        address notesOperator;
     }
 
     /// @notice Creation code (without constructor args), passed in to keep the deployer under EIP-170.

@@ -63,6 +63,17 @@ contract SimpleDeployerTest is Test {
         notes.createNote(invoiceId, address(0xbad), "ref", false);
     }
 
+    function test_notesAuthorizesAdditionalOperator() public {
+        SimpleDeployer fresh = new SimpleDeployer(address(this));
+        ISimpleDeployer.Params memory params = _params();
+        params.notesOperator = address(0xabc);
+        fresh.deploy(params, _initCodes());
+
+        vm.prank(params.notesOperator);
+        fresh.notes().createNote(1, params.notesOperator, "ref", false);
+        assertEq(fresh.notes().getNoteCount(1), 1);
+    }
+
     function test_deployIsSingleUse() public {
         vm.expectRevert(ISimpleDeployer.AlreadyDeployed.selector);
         deployer.deploy(_params(), _initCodes());
@@ -82,7 +93,11 @@ contract SimpleDeployerTest is Test {
 
     function _params() internal view returns (ISimpleDeployer.Params memory) {
         return ISimpleDeployer.Params({
-            salt: SALT, ppStorage: address(ppStorage), escrowHoldPeriod: HOLD_PERIOD, minimumInvoiceValue: MINIMUM_VALUE
+            salt: SALT,
+            ppStorage: address(ppStorage),
+            escrowHoldPeriod: HOLD_PERIOD,
+            minimumInvoiceValue: MINIMUM_VALUE,
+            notesOperator: address(0)
         });
     }
 

@@ -57,7 +57,9 @@ abstract contract IntermediatedPaymentProcessorSetUp is BaseSetUp {
     function _deployAuthorized(address _predictedStorage, address _notesAddress) internal virtual override {
         super._deployAuthorized(_predictedStorage, _notesAddress);
         addr = _setUp();
-        oracle = new OracleManager(_predictedStorage, addr.sequencerUptimeFeed);
+        oracle = new OracleManager(
+            _predictedStorage, addr.sequencerUptimeFeed, new address[](0), new IOracleManager.PriceFeedConfig[](0)
+        );
         intermediatedPP = new IntermediatedPaymentProcessor(_predictedStorage, address(oracle));
         _authorize(address(intermediatedPP));
     }

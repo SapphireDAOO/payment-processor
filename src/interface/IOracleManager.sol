@@ -2,6 +2,9 @@
 pragma solidity 0.8.38;
 
 interface IOracleManager {
+    /// @notice Thrown when constructor token and feed configuration arrays have different lengths.
+    error InitialFeedLengthMismatch();
+
     /// @notice Thrown when a caller attempts an owner-only oracle configuration update.
     error NotAuthorized();
 

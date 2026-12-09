@@ -8,6 +8,7 @@ import { SimpleDeployer } from "../src/SimpleDeployer.sol";
 import { SimplePaymentProcessor } from "../src/SimplePaymentProcessor.sol";
 import { PaymentAutomation } from "../src/PaymentAutomation.sol";
 import { Notes } from "../src/Notes.sol";
+import { MainnetConfig } from "./config/MainnetConfig.sol";
 
 /**
  * @title DeploySimple
@@ -44,7 +45,11 @@ contract DeploySimple is DeployConfig {
                     salt: _salt,
                     ppStorage: _ppStorage,
                     escrowHoldPeriod: _escrowHoldPeriod(),
-                    minimumInvoiceValue: _minimumInvoiceValue()
+                    minimumInvoiceValue: _minimumInvoiceValue(),
+                    notesOperator: vm.envOr(
+                        "NOTES_OPERATOR",
+                        block.chainid == MainnetConfig.CHAIN_ID ? MainnetConfig.NOTES_OPERATOR : address(0)
+                    )
                 }),
                 ISimpleDeployer.InitCodes({
                     notes: type(Notes).creationCode,

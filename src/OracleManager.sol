@@ -50,14 +50,27 @@ contract OracleManager is IOracleManager {
     }
 
     /**
-     * @notice Deploys OracleManager with a fixed sequencer uptime feed.
+     * @notice Deploys OracleManager with a fixed sequencer uptime feed and initial payment token feeds.
      * @param _paymentProcessorStorageAddress The shared storage contract whose owner governs oracle updates.
      * @param _sequencerUptimeFeed Address of the Chainlink sequencer uptime feed.
      *        Pass address(0) to disable the sequencer check (e.g. on L1 or local testnets).
+     * @param _tokens Payment tokens to configure initially; address(0) represents native currency.
+     * @param _configs Price feed configurations corresponding to `_tokens`.
      */
-    constructor(address _paymentProcessorStorageAddress, address _sequencerUptimeFeed) {
+    constructor(
+        address _paymentProcessorStorageAddress,
+        address _sequencerUptimeFeed,
+        address[] memory _tokens,
+        PriceFeedConfig[] memory _configs
+    ) {
+        if (_tokens.length != _configs.length) revert InitialFeedLengthMismatch();
         PP_STORAGE = PaymentProcessorStorage(_paymentProcessorStorageAddress);
         SEQUENCER_UPTIME_FEED = _sequencerUptimeFeed;
+
+        for (uint256 i; i < _tokens.length; ++i) {
+            priceFeeds[_tokens[i]] = _configs[i];
+            emit PriceFeedSet(_tokens[i], _configs[i].aggregator, _configs[i].heartbeat);
+        }
     }
 
     /// @inheritdoc IOracleManager
